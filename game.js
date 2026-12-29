@@ -97,11 +97,16 @@
       ],
     },
     3: {
-      name: "Star-Kiln Dome",
+      name: "Final Celestial Kiln",
       ringCount: 4,
       nodeCount: 4,
-      alignTolerance: 0.10,
-      targetBearings: [-Math.PI * 0.5, Math.PI * 0.25, -Math.PI * 0.2, Math.PI * 0.75],
+      alignTolerance: 0.09,
+      countdown: 90,
+      windStrength: 560,
+      windCalm: 4.5,
+      crackDormant: 3.0,
+      crackWarning: 1.3,
+      targetBearings: [-Math.PI * 0.85, Math.PI * 0.42, -Math.PI * 0.12, Math.PI * 0.78],
       skyTop: "#070b1e",
       skyBottom: "#1e1b4b",
       terracotta: "#612922",
@@ -293,7 +298,7 @@
         if (bearings[i] !== undefined) r.targetBearing = bearings[i];
       });
     }
-    timeLeft = 120;
+    timeLeft = LEVELS[lvl].countdown || 120;
     health = 100;
     triangulationAwarded = false;
     triangulationComplete = false;
@@ -555,7 +560,7 @@
     if (thermalCrack.timer <= 0) {
       if (thermalCrack.phase === "dormant") {
         thermalCrack.phase = "warning";
-        thermalCrack.timer = 2.0;
+        thermalCrack.timer = LEVELS[currentLevel].crackWarning || 2.0;
         thermalCrack.platformIdx = Math.floor(Math.random() * platforms.length);
         thermalCrack.spread = 0;
       } else if (thermalCrack.phase === "warning") {
@@ -563,13 +568,14 @@
         thermalCrack.timer = 4.5;
       } else {
         thermalCrack.phase = "dormant";
-        thermalCrack.timer = 5.0;
+        thermalCrack.timer = LEVELS[currentLevel].crackDormant || 5.0;
         thermalCrack.spread = 0;
       }
     }
 
     if (thermalCrack.phase === "active") {
-      thermalCrack.spread = Math.min(1, thermalCrack.spread + dt * 0.9);
+      const spreadRate = currentLevel === 3 ? 1.5 : 0.9;
+      thermalCrack.spread = Math.min(1, thermalCrack.spread + dt * spreadRate);
       const hazardPlat = platforms[thermalCrack.platformIdx];
       if (
         hazardPlat &&
@@ -600,7 +606,7 @@
         wind.timer = 3.0;
       } else {
         wind.phase = "calm";
-        wind.timer = 7.0;
+        wind.timer = LEVELS[currentLevel].windCalm || 7.0;
       }
     }
 
@@ -613,7 +619,8 @@
       }
 
       if (wind.phase === "gust") {
-        token.vx += wind.dir * wind.strength * dt;
+        const wStrength = LEVELS[currentLevel].windStrength || wind.strength;
+        token.vx += wind.dir * wStrength * dt;
       }
 
       token.vy += GRAVITY * dt;
