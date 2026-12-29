@@ -98,9 +98,10 @@
     },
     3: {
       name: "Star-Kiln Dome",
-      ringCount: 3,
-      nodeCount: 3,
-      alignTolerance: 0.12,
+      ringCount: 4,
+      nodeCount: 4,
+      alignTolerance: 0.10,
+      targetBearings: [-Math.PI * 0.5, Math.PI * 0.25, -Math.PI * 0.2, Math.PI * 0.75],
       skyTop: "#070b1e",
       skyBottom: "#1e1b4b",
       terracotta: "#612922",
@@ -137,6 +138,7 @@
     { id: 0, x: 260, y: 240, label: "Sol", tokenId: null, active: false },
     { id: 1, x: 480, y: 345, label: "Luna", tokenId: null, active: false },
     { id: 2, x: 690, y: 240, label: "Stella", tokenId: null, active: false },
+    { id: 3, x: 480, y: 245, label: "Nova", tokenId: null, active: false },
   ];
 
   let triangulationCount = 0;
@@ -181,6 +183,7 @@
     { id: 0, x: 200, y: 448, vx: 0, vy: 0, radius: 11, color: "#f59e0b", symbol: "☀", carried: false, nodeId: null, onGround: true },
     { id: 1, x: 480, y: 448, vx: 0, vy: 0, radius: 11, color: "#38bdf8", symbol: "☽", carried: false, nodeId: null, onGround: true },
     { id: 2, x: 760, y: 448, vx: 0, vy: 0, radius: 11, color: "#a78bfa", symbol: "★", carried: false, nodeId: null, onGround: true },
+    { id: 3, x: 620, y: 448, vx: 0, vy: 0, radius: 11, color: "#f472b6", symbol: "✦", carried: false, nodeId: null, onGround: true },
   ];
 
   function getActiveRings() {
@@ -264,6 +267,7 @@
       { name: "Inner", radius: 65, angle: 0.3, starOffset: 0.5, targetBearing: -Math.PI / 2, aligned: false },
       { name: "Middle", radius: 98, angle: 1.8, starOffset: 2.1, targetBearing: -Math.PI / 4, aligned: false },
       { name: "Outer", radius: 130, angle: 3.4, starOffset: 4.0, targetBearing: Math.PI / 6, aligned: false },
+      { name: "Zenith", radius: 156, angle: 5.0, starOffset: 1.2, targetBearing: Math.PI * 0.75, aligned: false },
     ],
   };
 
@@ -349,7 +353,8 @@
       }
     } else if (e.code === "Tab") {
       e.preventDefault();
-      astrolabe.selectedRing = (astrolabe.selectedRing + 1) % astrolabe.rings.length;
+      const count = getActiveRings().length;
+      astrolabe.selectedRing = (astrolabe.selectedRing + 1) % count;
       statusEl.textContent = `${astrolabe.rings[astrolabe.selectedRing].name} Ring`;
     } else if (e.code === "KeyF") {
       handleTokenAction();
@@ -414,13 +419,16 @@
     elapsed += dt;
     player.animTime += dt;
 
-    // Independent ring rotation via Q / E
+    // Independent ring rotation via Q / E (with interconnected coupling on Level 3)
     const ringRotSpeed = 1.8;
-    if (keys.has("KeyQ")) {
-      astrolabe.rings[astrolabe.selectedRing].angle -= ringRotSpeed * dt;
-    }
-    if (keys.has("KeyE")) {
-      astrolabe.rings[astrolabe.selectedRing].angle += ringRotSpeed * dt;
+    let rotDelta = 0;
+    if (keys.has("KeyQ")) rotDelta -= ringRotSpeed * dt;
+    if (keys.has("KeyE")) rotDelta += ringRotSpeed * dt;
+    if (rotDelta !== 0) {
+      astrolabe.rings[astrolabe.selectedRing].angle += rotDelta;
+      if (currentLevel === 3 && astrolabe.selectedRing === 0) {
+        astrolabe.rings[3].angle -= rotDelta * 0.25;
+      }
     }
 
     // Star-bearing alignment detection
@@ -986,14 +994,14 @@
       ctx.restore();
     }
 
-    // Complete triangulation triangle connecting all 3 nodes
+    // Complete triangulation polygon connecting all active nodes
     if (triangulationComplete) {
       ctx.save();
       ctx.strokeStyle = "#4ade80";
       ctx.fillStyle = "rgba(74, 222, 128, 0.12)";
       ctx.lineWidth = 2.5;
       ctx.beginPath();
-      astrolabeNodes.forEach((n, i) => {
+      getActiveNodes().forEach((n, i) => {
         if (i === 0) ctx.moveTo(n.x, n.y - 12);
         else ctx.lineTo(n.x, n.y - 12);
       });
