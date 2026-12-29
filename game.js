@@ -146,6 +146,30 @@
   let score = 0;
   let triangulationAwarded = false;
 
+  const wind = {
+    phase: "calm", // "calm" | "warning" | "gust"
+    timer: 7,
+    dir: 1,
+    strength: 360,
+  };
+
+  function recoverLooseTokens() {
+    let recovered = 0;
+    getActiveTokens().forEach((t, idx) => {
+      if (!t.carried && t.nodeId === null) {
+        t.x = 200 + idx * 240;
+        t.y = chamber.bottom - t.radius;
+        t.vx = 0;
+        t.vy = 0;
+        t.onGround = true;
+        recovered += 1;
+      }
+    });
+    if (recovered > 0) {
+      statusEl.textContent = `Recovered ${recovered} Token(s)`;
+    }
+  }
+
   const ceramicTokens = [
     { id: 0, x: 200, y: 448, vx: 0, vy: 0, radius: 11, color: "#f59e0b", symbol: "☀", carried: false, nodeId: null, onGround: true },
     { id: 1, x: 480, y: 448, vx: 0, vy: 0, radius: 11, color: "#38bdf8", symbol: "☽", carried: false, nodeId: null, onGround: true },
@@ -322,6 +346,8 @@
       statusEl.textContent = `${astrolabe.rings[astrolabe.selectedRing].name} Ring`;
     } else if (e.code === "KeyF") {
       handleTokenAction();
+    } else if (e.code === "KeyT") {
+      recoverLooseTokens();
     } else if (e.code === "KeyR") {
       resetPlayer();
     } else if (e.key === "1" || e.key === "2" || e.key === "3") {
@@ -509,12 +535,32 @@
       }
     }
 
+    // Periodic wind gust cycle
+    wind.timer -= dt;
+    if (wind.timer <= 0) {
+      if (wind.phase === "calm") {
+        wind.phase = "warning";
+        wind.timer = 2.5;
+        wind.dir = Math.random() < 0.5 ? -1 : 1;
+      } else if (wind.phase === "warning") {
+        wind.phase = "gust";
+        wind.timer = 3.0;
+      } else {
+        wind.phase = "calm";
+        wind.timer = 7.0;
+      }
+    }
+
     // Token object physics, gravity, and platform/player collisions
     for (const token of ceramicTokens) {
       if (token.carried || token.nodeId !== null) {
         token.vx = 0;
         token.vy = 0;
         continue;
+      }
+
+      if (wind.phase === "gust") {
+        token.vx += wind.dir * wind.strength * dt;
       }
 
       token.vy += GRAVITY * dt;
@@ -910,11 +956,39 @@
     ctx.restore();
   }
 
+  function drawWindEffects() {
+    if (wind.phase === "warning") {
+      const pulse = 0.5 + 0.5 * Math.sin(elapsed * 10);
+      ctx.save();
+      ctx.fillStyle = `rgba(251, 191, 36, ${0.65 + pulse * 0.35})`;
+      ctx.font = "bold 13px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      const arrow = wind.dir > 0 ? "→" : "←";
+      ctx.fillText(`⚠ Wind Gust Incoming ${arrow}`, LOGICAL_WIDTH / 2, 66);
+      ctx.restore();
+    } else if (wind.phase === "gust") {
+      ctx.save();
+      ctx.strokeStyle = "rgba(186, 230, 253, 0.35)";
+      ctx.lineWidth = 2;
+      for (let i = 0; i < 10; i++) {
+        const y = 110 + i * 36;
+        const speed = 420 * wind.dir;
+        const x = (((elapsed * speed + i * 130) % 740) + 740) % 740 + chamber.left;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x + 45 * wind.dir, y);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
+
   function render() {
     ctx.save();
     ctx.scale(dpr, dpr);
 
     drawObservatoryBackground();
+    drawWindEffects();
     drawTriangulation();
     drawTokensAndNodes();
     drawCeramicAstronomer();
