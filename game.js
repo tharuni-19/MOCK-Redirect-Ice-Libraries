@@ -193,6 +193,7 @@
   // Particle System
   const particles = [];
   function spawnParticles(x, y, color, count = 8, speed = 80) {
+    if (particles.length > 120) return;
     for (let i = 0; i < count; i++) {
       const a = Math.random() * Math.PI * 2;
       const s = (0.3 + Math.random() * 0.7) * speed;
@@ -521,6 +522,9 @@
   });
   window.addEventListener("keyup", (e) => {
     keys.delete(e.code);
+  });
+  window.addEventListener("blur", () => {
+    keys.clear();
   });
 
   function getLogicalPointer(e) {
