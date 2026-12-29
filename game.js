@@ -120,9 +120,9 @@
   let triangulationComplete = false;
 
   const ceramicTokens = [
-    { id: 0, x: 200, y: 448, color: "#f59e0b", symbol: "☀", carried: false, nodeId: null },
-    { id: 1, x: 480, y: 448, color: "#38bdf8", symbol: "☽", carried: false, nodeId: null },
-    { id: 2, x: 760, y: 448, color: "#a78bfa", symbol: "★", carried: false, nodeId: null },
+    { id: 0, x: 200, y: 448, vx: 0, vy: 0, radius: 11, color: "#f59e0b", symbol: "☀", carried: false, nodeId: null, onGround: true },
+    { id: 1, x: 480, y: 448, vx: 0, vy: 0, radius: 11, color: "#38bdf8", symbol: "☽", carried: false, nodeId: null, onGround: true },
+    { id: 2, x: 760, y: 448, vx: 0, vy: 0, radius: 11, color: "#a78bfa", symbol: "★", carried: false, nodeId: null, onGround: true },
   ];
 
   function getCarriedToken() {
@@ -147,9 +147,12 @@
         nearNode.tokenId = carried.id;
         statusEl.textContent = `Placed on ${nearNode.label} Node`;
       } else {
-        carried.x = player.x;
-        carried.y = player.y + player.height - 12;
+        carried.x = player.x + player.facing * 14;
+        carried.y = player.y + player.height - 16;
+        carried.vx = player.vx * 0.4;
+        carried.vy = -120;
         carried.nodeId = null;
+        carried.onGround = false;
         statusEl.textContent = "Token Dropped";
       }
       return;
@@ -391,6 +394,66 @@
       player.y = chamber.bottom - player.height;
       player.vy = 0;
       player.onGround = true;
+    }
+
+    // Furnace thermal updraft on player
+    for (const f of LEVELS[currentLevel].furnaces) {
+      if (Math.abs(player.x - f.x) < f.r * 0.45 && player.y + player.height > 340) {
+        player.vy -= 260 * dt;
+      }
+    }
+
+    // Token object physics, gravity, and platform/player collisions
+    for (const token of ceramicTokens) {
+      if (token.carried || token.nodeId !== null) {
+        token.vx = 0;
+        token.vy = 0;
+        continue;
+      }
+
+      token.vy += GRAVITY * dt;
+      token.vx *= token.onGround ? 0.88 : 0.98;
+
+      const prevTokenBottom = token.y + token.radius;
+      token.x += token.vx * dt;
+      token.y += token.vy * dt;
+
+      // Chamber wall bounce
+      if (token.x - token.radius < chamber.left) {
+        token.x = chamber.left + token.radius;
+        token.vx = Math.abs(token.vx) * 0.4;
+      } else if (token.x + token.radius > chamber.right) {
+        token.x = chamber.right - token.radius;
+        token.vx = -Math.abs(token.vx) * 0.4;
+      }
+
+      // Platform collisions for tokens
+      token.onGround = false;
+      if (token.vy >= 0) {
+        for (const p of platforms) {
+          const withinX = token.x + token.radius > p.x && token.x - token.radius < p.x + p.w;
+          const crossedTop = prevTokenBottom <= p.y + 4 && token.y + token.radius >= p.y;
+          if (withinX && crossedTop) {
+            token.y = p.y - token.radius;
+            token.vy = token.vy > 140 ? -token.vy * 0.25 : 0;
+            token.onGround = true;
+            break;
+          }
+        }
+      }
+
+      // Floor collision for tokens
+      if (token.y + token.radius >= chamber.bottom) {
+        token.y = chamber.bottom - token.radius;
+        token.vy = token.vy > 140 ? -token.vy * 0.25 : 0;
+        token.onGround = true;
+      }
+
+      // Player nudges loose tokens
+      const distToPlayer = Math.hypot(player.x - token.x, player.y + player.height - 14 - token.y);
+      if (distToPlayer < halfW + token.radius && Math.abs(player.vx) > 5) {
+        token.vx += player.vx * 0.35;
+      }
     }
 
     // Animation state
