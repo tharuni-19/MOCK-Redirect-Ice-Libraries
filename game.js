@@ -63,6 +63,7 @@
       ringCount: 2,
       nodeCount: 2,
       alignTolerance: 0.22,
+      countdown: 300,
       skyTop: "#3b1d12",
       skyBottom: "#7c3219",
       terracotta: "#8f3f24",
@@ -85,6 +86,7 @@
       ringCount: 3,
       nodeCount: 3,
       alignTolerance: 0.12,
+      countdown: 300,
       targetBearings: [-Math.PI * 0.75, Math.PI * 0.35, -Math.PI * 0.15],
       skyTop: "#171c3a",
       skyBottom: "#5b2a35",
@@ -112,7 +114,7 @@
       ringCount: 4,
       nodeCount: 4,
       alignTolerance: 0.09,
-      countdown: 90,
+      countdown: 240,
       windStrength: 560,
       windCalm: 4.5,
       crackDormant: 3.0,
@@ -143,7 +145,7 @@
   };
 
   let currentLevel = 1;
-  let unlockedLevel = 1;
+  let unlockedLevel = 3;
   let gameState = "menu"; // "menu" | "playing" | "victory" | "gameover"
   let dpr = Math.min(window.devicePixelRatio || 1, 2);
 
@@ -224,7 +226,7 @@
   let triangulationCount = 0;
   let triangulationComplete = false;
   let health = 100;
-  let timeLeft = 120;
+  let timeLeft = 300;
   let score = 0;
   let triangulationAwarded = false;
 
@@ -451,16 +453,10 @@
 
   startGameBtn.addEventListener("click", () => setLevel(currentLevel));
   retryBtn.addEventListener("click", () => setLevel(currentLevel));
-  victoryMenuBtn.addEventListener("click", showMenu);
+  victoryMenuBtn.addEventListener("click", () => setLevel(currentLevel));
   gameoverMenuBtn.addEventListener("click", showMenu);
 
-  nextLevelBtn.addEventListener("click", () => {
-    if (currentLevel < 3) {
-      setLevel(currentLevel + 1);
-    } else {
-      setLevel(1);
-    }
-  });
+  nextLevelBtn.addEventListener("click", showMenu);
 
   levelButtons.forEach((btn) => {
     btn.addEventListener("click", () => setLevel(Number(btn.dataset.level)));
@@ -644,14 +640,14 @@
           unlockedLevel = currentLevel + 1;
           syncLevelButtons();
         }
-        const totalTime = LEVELS[currentLevel].countdown || 120;
+        const totalTime = LEVELS[currentLevel].countdown || 300;
         const used = Math.max(0, totalTime - timeLeft);
         const uMins = String(Math.floor(used / 60)).padStart(2, "0");
         const uSecs = String(Math.floor(used % 60)).padStart(2, "0");
         victoryTitleEl.textContent = `Level ${currentLevel} Complete!`;
         victoryTimeEl.textContent = `${uMins}:${uSecs}`;
         victoryScoreEl.textContent = String(score);
-        nextLevelBtn.textContent = currentLevel < 3 ? "Next Level →" : "Replay Level 1";
+        nextLevelBtn.textContent = "Select Level";
         victoryOverlay.classList.remove("hidden");
       }
       statusEl.textContent = "Triangulation Complete!";
