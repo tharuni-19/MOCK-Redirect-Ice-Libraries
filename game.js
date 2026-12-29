@@ -391,6 +391,8 @@
       }
     });
   });
+
+  function showMenu() {
     gameState = "menu";
     menuOverlay.classList.remove("hidden");
     victoryOverlay.classList.add("hidden");
