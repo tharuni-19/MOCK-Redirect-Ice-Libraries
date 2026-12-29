@@ -110,6 +110,20 @@
   let frameCount = 0;
   let elapsed = 0;
 
+  const astrolabe = {
+    cx: LOGICAL_WIDTH / 2,
+    cy: 195,
+    selectedRing: 0,
+    dragging: false,
+    dragStartMouseAngle: 0,
+    dragStartRingAngle: 0,
+    rings: [
+      { name: "Inner", radius: 65, angle: 0.3, starOffset: 0.5 },
+      { name: "Middle", radius: 98, angle: 1.8, starOffset: 2.1 },
+      { name: "Outer", radius: 130, angle: 3.4, starOffset: 4.0 },
+    ],
+  };
+
   function setLevel(lvl) {
     if (!LEVELS[lvl]) return;
     currentLevel = lvl;
@@ -161,6 +175,10 @@
         player.vy = JUMP_VELOCITY;
         player.onGround = false;
       }
+    } else if (e.code === "Tab") {
+      e.preventDefault();
+      astrolabe.selectedRing = (astrolabe.selectedRing + 1) % astrolabe.rings.length;
+      statusEl.textContent = `${astrolabe.rings[astrolabe.selectedRing].name} Ring`;
     } else if (e.code === "KeyR") {
       resetPlayer();
     } else if (e.key === "1" || e.key === "2" || e.key === "3") {
@@ -171,9 +189,63 @@
     keys.delete(e.code);
   });
 
+  function getLogicalPointer(e) {
+    const rect = canvas.getBoundingClientRect();
+    return {
+      x: ((e.clientX - rect.left) / rect.width) * LOGICAL_WIDTH,
+      y: ((e.clientY - rect.top) / rect.height) * LOGICAL_HEIGHT,
+    };
+  }
+
+  canvas.addEventListener("mousedown", (e) => {
+    const pt = getLogicalPointer(e);
+    const dx = pt.x - astrolabe.cx;
+    const dy = pt.y - astrolabe.cy;
+    const dist = Math.hypot(dx, dy);
+
+    let bestIdx = -1;
+    let bestDiff = 18;
+    astrolabe.rings.forEach((ring, idx) => {
+      const diff = Math.abs(dist - ring.radius);
+      if (diff < bestDiff) {
+        bestDiff = diff;
+        bestIdx = idx;
+      }
+    });
+
+    if (bestIdx !== -1) {
+      astrolabe.selectedRing = bestIdx;
+      astrolabe.dragging = true;
+      astrolabe.dragStartMouseAngle = Math.atan2(dy, dx);
+      astrolabe.dragStartRingAngle = astrolabe.rings[bestIdx].angle;
+      statusEl.textContent = `${astrolabe.rings[bestIdx].name} Ring`;
+    }
+  });
+
+  window.addEventListener("mousemove", (e) => {
+    if (!astrolabe.dragging) return;
+    const pt = getLogicalPointer(e);
+    const angle = Math.atan2(pt.y - astrolabe.cy, pt.x - astrolabe.cx);
+    const ring = astrolabe.rings[astrolabe.selectedRing];
+    ring.angle = astrolabe.dragStartRingAngle + (angle - astrolabe.dragStartMouseAngle);
+  });
+
+  window.addEventListener("mouseup", () => {
+    astrolabe.dragging = false;
+  });
+
   function update(dt) {
     elapsed += dt;
     player.animTime += dt;
+
+    // Independent ring rotation via Q / E
+    const ringRotSpeed = 1.8;
+    if (keys.has("KeyQ")) {
+      astrolabe.rings[astrolabe.selectedRing].angle -= ringRotSpeed * dt;
+    }
+    if (keys.has("KeyE")) {
+      astrolabe.rings[astrolabe.selectedRing].angle += ringRotSpeed * dt;
+    }
 
     let moveDir = 0;
     if (keys.has("ArrowLeft") || keys.has("KeyA")) moveDir -= 1;
@@ -259,8 +331,8 @@
   }
 
   function drawCelestialDecorations(cfg) {
-    const cx = LOGICAL_WIDTH / 2;
-    const cy = 195;
+    const cx = astrolabe.cx;
+    const cy = astrolabe.cy;
 
     if (cfg.stars) {
       ctx.fillStyle = "rgba(255, 255, 255, 0.75)";
@@ -274,26 +346,49 @@
       }
     }
 
-    ctx.save();
-    ctx.translate(cx, cy);
-    ctx.strokeStyle = cfg.celestial;
-    ctx.globalAlpha = 0.28;
-    ctx.lineWidth = 1.5;
+    // Independent celestial altitude rings with star markings
+    astrolabe.rings.forEach((ring, idx) => {
+      const isSelected = idx === astrolabe.selectedRing;
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(ring.angle);
 
-    for (const r of [65, 98, 130]) {
+      ctx.strokeStyle = cfg.celestial;
+      ctx.globalAlpha = isSelected ? 0.85 : 0.4;
+      ctx.lineWidth = isSelected ? 2.5 : 1.5;
       ctx.beginPath();
-      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.arc(0, 0, ring.radius, 0, Math.PI * 2);
       ctx.stroke();
-    }
 
-    ctx.rotate(elapsed * 0.15);
-    ctx.beginPath();
-    ctx.moveTo(-130, 0);
-    ctx.lineTo(130, 0);
-    ctx.moveTo(0, -130);
-    ctx.lineTo(0, 130);
-    ctx.stroke();
-    ctx.restore();
+      // Altitude degree ticks
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2;
+        const inner = ring.radius - (i % 3 === 0 ? 7 : 4);
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * inner, Math.sin(a) * inner);
+        ctx.lineTo(Math.cos(a) * ring.radius, Math.sin(a) * ring.radius);
+        ctx.stroke();
+      }
+
+      // Star marking on ring
+      const sx = Math.cos(ring.starOffset) * ring.radius;
+      const sy = Math.sin(ring.starOffset) * ring.radius;
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = isSelected ? "#fef08a" : cfg.celestial;
+      ctx.beginPath();
+      for (let i = 0; i < 8; i++) {
+        const r = i % 2 === 0 ? 6.5 : 2.8;
+        const a = (i / 8) * Math.PI * 2;
+        const px = sx + Math.cos(a) * r;
+        const py = sy + Math.sin(a) * r;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.restore();
+    });
   }
 
   function drawObservatoryBackground() {
