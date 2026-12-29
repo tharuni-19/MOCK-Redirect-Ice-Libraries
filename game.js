@@ -1,6 +1,8 @@
 (() => {
   const LOGICAL_WIDTH = 960;
   const LOGICAL_HEIGHT = 540;
+  const GRAVITY = 1350;
+  const JUMP_VELOCITY = -560;
 
   const stage = document.getElementById("canvasStage");
   const canvas = document.getElementById("gameCanvas");
@@ -20,9 +22,16 @@
 
   const player = {
     x: LOGICAL_WIDTH / 2,
-    y: 310,
-    radius: 16,
-    speed: 250,
+    y: 412,
+    width: 28,
+    height: 48,
+    vx: 0,
+    vy: 0,
+    speed: 260,
+    facing: 1,
+    onGround: false,
+    state: "idle", // "idle" | "walk" | "jump"
+    animTime: 0,
   };
 
   const LEVELS = {
@@ -107,6 +116,7 @@
     levelButtons.forEach((btn) => {
       btn.classList.toggle("active", Number(btn.dataset.level) === lvl);
     });
+    resetPlayer();
     statusEl.textContent = LEVELS[lvl].name;
   }
 
@@ -134,15 +144,24 @@
 
   function resetPlayer() {
     player.x = LOGICAL_WIDTH / 2;
-    player.y = 310;
+    player.y = chamber.bottom - player.height;
+    player.vx = 0;
+    player.vy = 0;
+    player.onGround = true;
+    player.state = "idle";
     statusEl.textContent = "Reset";
   }
 
   window.addEventListener("resize", resizeCanvas);
   window.addEventListener("keydown", (e) => {
     keys.add(e.code);
-    if (e.code === "Space") {
+    if (e.code === "Space" || e.code === "ArrowUp" || e.code === "KeyW") {
       e.preventDefault();
+      if (player.onGround) {
+        player.vy = JUMP_VELOCITY;
+        player.onGround = false;
+      }
+    } else if (e.code === "KeyR") {
       resetPlayer();
     } else if (e.key === "1" || e.key === "2" || e.key === "3") {
       setLevel(Number(e.key));
@@ -154,30 +173,62 @@
 
   function update(dt) {
     elapsed += dt;
-    let dx = 0;
-    let dy = 0;
+    player.animTime += dt;
 
-    if (keys.has("ArrowLeft") || keys.has("KeyA")) dx -= 1;
-    if (keys.has("ArrowRight") || keys.has("KeyD")) dx += 1;
-    if (keys.has("ArrowUp") || keys.has("KeyW")) dy -= 1;
-    if (keys.has("ArrowDown") || keys.has("KeyS")) dy += 1;
+    let moveDir = 0;
+    if (keys.has("ArrowLeft") || keys.has("KeyA")) moveDir -= 1;
+    if (keys.has("ArrowRight") || keys.has("KeyD")) moveDir += 1;
 
-    if (dx !== 0 && dy !== 0) {
-      const inv = 1 / Math.SQRT2;
-      dx *= inv;
-      dy *= inv;
+    if (moveDir !== 0) {
+      player.facing = moveDir;
     }
 
-    player.x += dx * player.speed * dt;
-    player.y += dy * player.speed * dt;
+    player.vx = moveDir * player.speed;
+    player.vy += GRAVITY * dt;
 
-    player.x = Math.max(chamber.left + player.radius, Math.min(chamber.right - player.radius, player.x));
-    player.y = Math.max(chamber.top + player.radius, Math.min(chamber.bottom - player.radius, player.y));
+    const prevBottom = player.y + player.height;
+    player.x += player.vx * dt;
+    player.y += player.vy * dt;
 
-    if (dx !== 0 || dy !== 0) {
-      statusEl.textContent = "Moving";
-    } else if (statusEl.textContent === "Moving") {
-      statusEl.textContent = LEVELS[currentLevel].name;
+    // Horizontal chamber bounds
+    const halfW = player.width / 2;
+    player.x = Math.max(chamber.left + halfW, Math.min(chamber.right - halfW, player.x));
+
+    // Platform collisions (top-surface landing)
+    player.onGround = false;
+    const platforms = LEVELS[currentLevel].platforms;
+    if (player.vy >= 0) {
+      for (const p of platforms) {
+        const withinX = player.x + halfW > p.x && player.x - halfW < p.x + p.w;
+        const crossedTop = prevBottom <= p.y + 4 && player.y + player.height >= p.y;
+        if (withinX && crossedTop) {
+          player.y = p.y - player.height;
+          player.vy = 0;
+          player.onGround = true;
+          break;
+        }
+      }
+    }
+
+    // Floor collision
+    if (player.y + player.height >= chamber.bottom) {
+      player.y = chamber.bottom - player.height;
+      player.vy = 0;
+      player.onGround = true;
+    }
+
+    // Animation state
+    if (!player.onGround) {
+      player.state = "jump";
+      statusEl.textContent = "Jumping";
+    } else if (moveDir !== 0) {
+      player.state = "walk";
+      statusEl.textContent = "Walking";
+    } else {
+      player.state = "idle";
+      if (statusEl.textContent === "Walking" || statusEl.textContent === "Jumping") {
+        statusEl.textContent = LEVELS[currentLevel].name;
+      }
     }
   }
 
@@ -223,7 +274,6 @@
       }
     }
 
-    // Astrolabe concentric rings
     ctx.save();
     ctx.translate(cx, cy);
     ctx.strokeStyle = cfg.celestial;
@@ -236,7 +286,6 @@
       ctx.stroke();
     }
 
-    // Rotating astrolabe pointer
     ctx.rotate(elapsed * 0.15);
     ctx.beginPath();
     ctx.moveTo(-130, 0);
@@ -250,19 +299,16 @@
   function drawObservatoryBackground() {
     const cfg = LEVELS[currentLevel];
 
-    // Sky / dome backdrop
     const skyGrad = ctx.createLinearGradient(0, 0, 0, LOGICAL_HEIGHT);
     skyGrad.addColorStop(0, cfg.skyTop);
     skyGrad.addColorStop(1, cfg.skyBottom);
     ctx.fillStyle = skyGrad;
     ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
 
-    // Outer terracotta walls
     drawTerracottaBricks(0, 0, 110, LOGICAL_HEIGHT, 44, 22, cfg.terracotta, cfg.mortar);
     drawTerracottaBricks(850, 0, 110, LOGICAL_HEIGHT, 44, 22, cfg.terracotta, cfg.mortar);
     drawTerracottaBricks(110, 0, 740, 82, 48, 22, cfg.terracotta, cfg.mortar);
 
-    // Observatory oculus arch
     ctx.save();
     ctx.strokeStyle = cfg.mortar;
     ctx.lineWidth = 8;
@@ -276,7 +322,6 @@
 
     drawCelestialDecorations(cfg);
 
-    // Ceramic platforms
     for (const p of cfg.platforms) {
       ctx.fillStyle = cfg.platform;
       ctx.fillRect(p.x, p.y, p.w, p.h);
@@ -284,7 +329,6 @@
       ctx.fillRect(p.x, p.y, p.w, 3);
     }
 
-    // Glowing furnaces
     const pulse = 1 + 0.08 * Math.sin(elapsed * 4);
     for (const f of cfg.furnaces) {
       const grad = ctx.createRadialGradient(f.x, f.y, 10, f.x, f.y, f.r * pulse);
@@ -297,8 +341,71 @@
       ctx.fill();
     }
 
-    // Terracotta floor
     drawTerracottaBricks(0, chamber.bottom, LOGICAL_WIDTH, LOGICAL_HEIGHT - chamber.bottom, 48, 22, cfg.terracotta, cfg.mortar);
+  }
+
+  function drawCeramicAstronomer() {
+    const cx = player.x;
+    const bottomY = player.y + player.height;
+    const t = player.animTime;
+
+    const bob = player.state === "idle" ? Math.sin(t * 3.5) * 1.8 : 0;
+    const walkCycle = player.state === "walk" ? Math.sin(t * 14) : 0;
+    const legSwing = player.state === "jump" ? 5 : walkCycle * 6;
+    const armSwing = player.state === "jump" ? -8 : walkCycle * 5;
+
+    ctx.save();
+    ctx.translate(cx, bottomY + bob);
+    ctx.scale(player.facing, 1);
+
+    // Legs
+    ctx.strokeStyle = "#d97706";
+    ctx.lineWidth = 4;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(-5, -14);
+    ctx.lineTo(-5 + legSwing, 0);
+    ctx.moveTo(5, -14);
+    ctx.lineTo(5 - legSwing, 0);
+    ctx.stroke();
+
+    // Glazed ceramic robe / torso
+    ctx.fillStyle = "#0ea5e9";
+    ctx.beginPath();
+    ctx.moveTo(-11, -12);
+    ctx.lineTo(11, -12);
+    ctx.lineTo(8, -32);
+    ctx.lineTo(-8, -32);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = "#e0f2fe";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    // Astrolabe staff
+    ctx.strokeStyle = "#fbbf24";
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(9, -24 + armSwing * 0.4);
+    ctx.lineTo(14, -44 + armSwing * 0.4);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(14, -46 + armSwing * 0.4, 4, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Ceramic head & astronomer hood
+    ctx.fillStyle = "#fef3c7";
+    ctx.beginPath();
+    ctx.arc(0, -39, 8.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Eye
+    ctx.fillStyle = "#1e293b";
+    ctx.beginPath();
+    ctx.arc(3.5, -39.5, 1.6, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
   }
 
   function render() {
@@ -306,15 +413,7 @@
     ctx.scale(dpr, dpr);
 
     drawObservatoryBackground();
-
-    // Player / ceramic vessel token
-    ctx.beginPath();
-    ctx.arc(player.x, player.y, player.radius, 0, Math.PI * 2);
-    ctx.fillStyle = "#f59e0b";
-    ctx.fill();
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = "#fef3c7";
-    ctx.stroke();
+    drawCeramicAstronomer();
 
     ctx.restore();
   }
