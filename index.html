@@ -33,9 +33,27 @@
     <div class="canvas-stage" id="canvasStage">
       <canvas id="gameCanvas" aria-label="Pottery Kiln Chamber Canvas"></canvas>
       <div id="menu-overlay" class="victory-overlay" role="dialog" aria-modal="true">
-        <div class="victory-card">
+        <div class="victory-card menu-card">
           <h2>Ceramic Astrolabe</h2>
           <p class="victory-stat">Align celestial rings &amp; place ceramic tokens on astrolabe nodes.</p>
+          <div class="menu-section">
+            <h3>Select Level</h3>
+            <div class="menu-levels">
+              <button class="menu-lvl-btn active" data-level="1">1. Beginner's Kiln</button>
+              <button class="menu-lvl-btn" data-level="2" disabled>2. Advanced Winding Kiln</button>
+              <button class="menu-lvl-btn" data-level="3" disabled>3. Final Celestial Kiln</button>
+            </div>
+          </div>
+          <div class="menu-section instructions-box">
+            <h3>Instructions</h3>
+            <p>Move: <strong>A/D</strong> or Arrows | Jump: <strong>W/Space</strong></p>
+            <p>Token: <strong>F</strong> Pick/Place | <strong>T</strong> Recover</p>
+            <p>Rings: <strong>Tab</strong> Select, <strong>Q/E</strong> or <strong>Drag</strong> Rotate</p>
+          </div>
+          <div class="menu-section sound-box">
+            <button id="sound-toggle-btn" class="secondary-btn">🔊 Sound: ON</button>
+            <input id="volume-slider" type="range" min="0" max="1" step="0.05" value="0.4" aria-label="Volume" />
+          </div>
           <button id="start-game-btn" class="next-btn">Start Game</button>
         </div>
       </div>

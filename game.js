@@ -29,6 +29,9 @@
   const gameoverScoreEl = document.getElementById("gameover-score");
   const retryBtn = document.getElementById("retry-btn");
   const gameoverMenuBtn = document.getElementById("gameover-menu-btn");
+  const soundToggleBtn = document.getElementById("sound-toggle-btn");
+  const volumeSlider = document.getElementById("volume-slider");
+  const menuLevelButtons = Array.from(document.querySelectorAll(".menu-lvl-btn"));
   const levelButtons = Array.from(document.querySelectorAll(".lvl-btn"));
 
   const keys = new Set();
@@ -143,6 +146,68 @@
   let unlockedLevel = 1;
   let gameState = "menu"; // "menu" | "playing" | "victory" | "gameover"
   let dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+  // Web Audio API Synthesizer (SFX + Ambient Music)
+  let audioCtx = null;
+  let soundEnabled = true;
+  let masterVolume = 0.4;
+  let bgmTimer = 0;
+  let bgmStep = 0;
+  const BGM_NOTES = [261.63, 293.66, 329.63, 392.0, 440.0, 392.0, 329.63, 293.66];
+
+  function ensureAudio() {
+    if (!audioCtx) {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (Ctx) audioCtx = new Ctx();
+    }
+    if (audioCtx && audioCtx.state === "suspended") {
+      audioCtx.resume();
+    }
+  }
+
+  function playTone(freq, duration, type = "sine", vol = 0.2) {
+    if (!soundEnabled) return;
+    ensureAudio();
+    if (!audioCtx) return;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+    gain.gain.setValueAtTime(vol * masterVolume, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start();
+    osc.stop(audioCtx.currentTime + duration);
+  }
+
+  function playJumpSfx() { playTone(320, 0.14, "triangle", 0.22); }
+  function playTokenSfx() { playTone(660, 0.12, "sine", 0.25); }
+  function playAlignSfx() { playTone(523.25, 0.25, "sine", 0.25); }
+  function playVictorySfx() {
+    [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+      setTimeout(() => playTone(f, 0.3, "sine", 0.25), i * 110);
+    });
+  }
+
+  // Particle System
+  const particles = [];
+  function spawnParticles(x, y, color, count = 8, speed = 80) {
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const s = (0.3 + Math.random() * 0.7) * speed;
+      particles.push({
+        x,
+        y,
+        vx: Math.cos(a) * s,
+        vy: Math.sin(a) * s - 20,
+        life: 0.4 + Math.random() * 0.4,
+        maxLife: 0.8,
+        color,
+        size: 2 + Math.random() * 2.5,
+      });
+    }
+  }
   let lastTime = performance.now();
   let fpsTimer = 0;
   let frameCount = 0;
@@ -232,6 +297,8 @@
         carried.y = nearNode.y - 12;
         carried.nodeId = nearNode.id;
         nearNode.tokenId = carried.id;
+        playTokenSfx();
+        spawnParticles(nearNode.x, nearNode.y - 12, "#4ade80", 12, 90);
         statusEl.textContent = `Placed on ${nearNode.label} Node`;
       } else {
         carried.x = player.x + player.facing * 14;
@@ -292,7 +359,38 @@
     return diff;
   }
 
-  function showMenu() {
+  function syncLevelButtons() {
+    levelButtons.forEach((btn) => {
+      const btnLvl = Number(btn.dataset.level);
+      btn.classList.toggle("active", btnLvl === currentLevel);
+      btn.disabled = btnLvl > unlockedLevel;
+    });
+    menuLevelButtons.forEach((btn) => {
+      const btnLvl = Number(btn.dataset.level);
+      btn.classList.toggle("active", btnLvl === currentLevel);
+      btn.disabled = btnLvl > unlockedLevel;
+    });
+  }
+
+  soundToggleBtn.addEventListener("click", () => {
+    soundEnabled = !soundEnabled;
+    soundToggleBtn.textContent = soundEnabled ? "🔊 Sound: ON" : "🔇 Sound: OFF";
+    if (soundEnabled) ensureAudio();
+  });
+
+  volumeSlider.addEventListener("input", (e) => {
+    masterVolume = Number(e.target.value);
+  });
+
+  menuLevelButtons.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const lvl = Number(btn.dataset.level);
+      if (lvl <= unlockedLevel) {
+        currentLevel = lvl;
+        syncLevelButtons();
+      }
+    });
+  });
     gameState = "menu";
     menuOverlay.classList.remove("hidden");
     victoryOverlay.classList.add("hidden");
@@ -316,6 +414,7 @@
       btn.classList.toggle("active", btnLvl === lvl);
       btn.disabled = btnLvl > unlockedLevel;
     });
+    syncLevelButtons();
     hudLevelEl.textContent = `Lvl ${lvl}: ${LEVELS[lvl].name}`;
     const bearings = LEVELS[lvl].targetBearings;
     if (bearings) {
@@ -400,6 +499,8 @@
       if (player.onGround) {
         player.vy = JUMP_VELOCITY;
         player.onGround = false;
+        playJumpSfx();
+        spawnParticles(player.x, player.y + player.height, "#d97706", 6, 60);
       }
     } else if (e.code === "Tab") {
       e.preventDefault();
@@ -467,7 +568,30 @@
 
   function update(dt) {
     elapsed += dt;
+
+    // Update particles & furnace embers
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.life -= dt;
+      if (p.life <= 0) particles.splice(i, 1);
+    }
+    if (Math.random() < 0.25) {
+      const f = LEVELS[currentLevel].furnaces[0];
+      if (f) spawnParticles(f.x + (Math.random() - 0.5) * 30, f.y - 10, "#fbbf24", 1, 35);
+    }
+
     if (gameState !== "playing") return;
+
+    // Ambient background music chime
+    bgmTimer -= dt;
+    if (bgmTimer <= 0) {
+      bgmTimer = 0.85;
+      playTone(BGM_NOTES[bgmStep % BGM_NOTES.length], 0.65, "sine", 0.08);
+      bgmStep += 1;
+    }
+
     player.animTime += dt;
 
     // Independent ring rotation via Q / E (with interconnected coupling on Level 3)
@@ -507,13 +631,12 @@
     if (triangulationComplete) {
       if (!triangulationAwarded) {
         gameState = "victory";
+        playVictorySfx();
         score += 500 + Math.floor(timeLeft) * 5;
         triangulationAwarded = true;
         if (currentLevel < 3 && unlockedLevel < currentLevel + 1) {
           unlockedLevel = currentLevel + 1;
-          levelButtons.forEach((btn) => {
-            btn.disabled = Number(btn.dataset.level) > unlockedLevel;
-          });
+          syncLevelButtons();
         }
         const totalTime = LEVELS[currentLevel].countdown || 120;
         const used = Math.max(0, totalTime - timeLeft);
@@ -1122,6 +1245,18 @@
     }
   }
 
+  function drawParticles() {
+    for (const p of particles) {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
   function render() {
     ctx.save();
     ctx.scale(dpr, dpr);
@@ -1131,6 +1266,7 @@
     drawTriangulation();
     drawTokensAndNodes();
     drawCeramicAstronomer();
+    drawParticles();
 
     ctx.restore();
   }
