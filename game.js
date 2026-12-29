@@ -153,6 +153,13 @@
     strength: 360,
   };
 
+  const thermalCrack = {
+    phase: "dormant", // "dormant" | "warning" | "active"
+    timer: 5,
+    platformIdx: 0,
+    spread: 0,
+  };
+
   function recoverLooseTokens() {
     let recovered = 0;
     getActiveTokens().forEach((t, idx) => {
@@ -535,6 +542,44 @@
       }
     }
 
+    // Periodic thermal crack hazard cycle
+    thermalCrack.timer -= dt;
+    if (thermalCrack.timer <= 0) {
+      if (thermalCrack.phase === "dormant") {
+        thermalCrack.phase = "warning";
+        thermalCrack.timer = 2.0;
+        thermalCrack.platformIdx = Math.floor(Math.random() * platforms.length);
+        thermalCrack.spread = 0;
+      } else if (thermalCrack.phase === "warning") {
+        thermalCrack.phase = "active";
+        thermalCrack.timer = 4.5;
+      } else {
+        thermalCrack.phase = "dormant";
+        thermalCrack.timer = 5.0;
+        thermalCrack.spread = 0;
+      }
+    }
+
+    if (thermalCrack.phase === "active") {
+      thermalCrack.spread = Math.min(1, thermalCrack.spread + dt * 0.9);
+      const hazardPlat = platforms[thermalCrack.platformIdx];
+      if (
+        hazardPlat &&
+        player.onGround &&
+        Math.abs(player.y + player.height - hazardPlat.y) < 3 &&
+        player.x + halfW > hazardPlat.x &&
+        player.x - halfW < hazardPlat.x + hazardPlat.w
+      ) {
+        health = Math.max(0, health - 28 * dt);
+        statusEl.textContent = "Thermal Burn!";
+        if (health <= 0) {
+          health = 100;
+          resetPlayer();
+          statusEl.textContent = "Overheated! Reset";
+        }
+      }
+    }
+
     // Periodic wind gust cycle
     wind.timer -= dt;
     if (wind.timer <= 0) {
@@ -765,11 +810,39 @@
 
     drawCelestialDecorations(cfg);
 
-    for (const p of cfg.platforms) {
+    for (let idx = 0; idx < cfg.platforms.length; idx++) {
+      const p = cfg.platforms[idx];
       ctx.fillStyle = cfg.platform;
       ctx.fillRect(p.x, p.y, p.w, p.h);
       ctx.fillStyle = cfg.platformGlaze;
       ctx.fillRect(p.x, p.y, p.w, 3);
+
+      if (idx === thermalCrack.platformIdx && thermalCrack.phase !== "dormant") {
+        ctx.save();
+        if (thermalCrack.phase === "warning") {
+          const pulse = 0.5 + 0.5 * Math.sin(elapsed * 12);
+          ctx.strokeStyle = `rgba(251, 146, 60, ${0.4 + pulse * 0.6})`;
+          ctx.lineWidth = 2.5;
+          ctx.strokeRect(p.x - 2, p.y - 2, p.w + 4, p.h + 4);
+        } else if (thermalCrack.phase === "active") {
+          const halfSpan = (p.w * 0.45) * thermalCrack.spread;
+          const midX = p.x + p.w / 2;
+          ctx.strokeStyle = "#ef4444";
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.moveTo(midX - halfSpan, p.y + 4);
+          ctx.lineTo(midX - halfSpan * 0.4, p.y + p.h - 3);
+          ctx.lineTo(midX, p.y + 3);
+          ctx.lineTo(midX + halfSpan * 0.5, p.y + p.h - 3);
+          ctx.lineTo(midX + halfSpan, p.y + 4);
+          ctx.stroke();
+
+          ctx.strokeStyle = "#fef08a";
+          ctx.lineWidth = 1;
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
     }
 
     const pulse = 1 + 0.08 * Math.sin(elapsed * 4);
