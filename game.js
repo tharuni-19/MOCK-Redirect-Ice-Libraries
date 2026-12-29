@@ -16,6 +16,11 @@
   const hudRingsEl = document.getElementById("hud-rings");
   const hudTokensEl = document.getElementById("hud-tokens");
   const hudObjectiveEl = document.getElementById("hud-objective");
+  const victoryOverlay = document.getElementById("victory-overlay");
+  const victoryTitleEl = document.getElementById("victory-title");
+  const victoryTimeEl = document.getElementById("victory-time");
+  const victoryScoreEl = document.getElementById("victory-score");
+  const nextLevelBtn = document.getElementById("next-level-btn");
   const levelButtons = Array.from(document.querySelectorAll(".lvl-btn"));
 
   const keys = new Set();
@@ -120,6 +125,7 @@
   };
 
   let currentLevel = 1;
+  let unlockedLevel = 1;
   let dpr = Math.min(window.devicePixelRatio || 1, 2);
   let lastTime = performance.now();
   let fpsTimer = 0;
@@ -237,18 +243,30 @@
   }
 
   function setLevel(lvl) {
-    if (!LEVELS[lvl]) return;
+    if (!LEVELS[lvl] || lvl > unlockedLevel) return;
     currentLevel = lvl;
     levelButtons.forEach((btn) => {
-      btn.classList.toggle("active", Number(btn.dataset.level) === lvl);
+      const btnLvl = Number(btn.dataset.level);
+      btn.classList.toggle("active", btnLvl === lvl);
+      btn.disabled = btnLvl > unlockedLevel;
     });
     hudLevelEl.textContent = `Lvl ${lvl}: ${LEVELS[lvl].name}`;
     timeLeft = 120;
     health = 100;
     triangulationAwarded = false;
+    triangulationComplete = false;
+    victoryOverlay.classList.add("hidden");
     resetPlayer();
     statusEl.textContent = LEVELS[lvl].name;
   }
+
+  nextLevelBtn.addEventListener("click", () => {
+    if (currentLevel < 3) {
+      setLevel(currentLevel + 1);
+    } else {
+      setLevel(1);
+    }
+  });
 
   levelButtons.forEach((btn) => {
     btn.addEventListener("click", () => setLevel(Number(btn.dataset.level)));
@@ -391,8 +409,22 @@
       if (!triangulationAwarded) {
         score += 500 + Math.floor(timeLeft) * 5;
         triangulationAwarded = true;
+        if (currentLevel < 3 && unlockedLevel < currentLevel + 1) {
+          unlockedLevel = currentLevel + 1;
+          levelButtons.forEach((btn) => {
+            btn.disabled = Number(btn.dataset.level) > unlockedLevel;
+          });
+        }
+        const used = Math.max(0, 120 - timeLeft);
+        const uMins = String(Math.floor(used / 60)).padStart(2, "0");
+        const uSecs = String(Math.floor(used % 60)).padStart(2, "0");
+        victoryTitleEl.textContent = `Level ${currentLevel} Complete!`;
+        victoryTimeEl.textContent = `${uMins}:${uSecs}`;
+        victoryScoreEl.textContent = String(score);
+        nextLevelBtn.textContent = currentLevel < 3 ? "Next Level →" : "Replay Level 1";
+        victoryOverlay.classList.remove("hidden");
       }
-      statusEl.textContent = "Triangulation Complete! (3/3)";
+      statusEl.textContent = "Triangulation Complete!";
     } else {
       timeLeft = Math.max(0, timeLeft - dt);
       if (astrolabe.allAligned) {
