@@ -110,6 +110,8 @@
   let frameCount = 0;
   let elapsed = 0;
 
+  const ALIGN_TOLERANCE = 0.14;
+
   const astrolabe = {
     cx: LOGICAL_WIDTH / 2,
     cy: 195,
@@ -117,12 +119,20 @@
     dragging: false,
     dragStartMouseAngle: 0,
     dragStartRingAngle: 0,
+    allAligned: false,
     rings: [
-      { name: "Inner", radius: 65, angle: 0.3, starOffset: 0.5 },
-      { name: "Middle", radius: 98, angle: 1.8, starOffset: 2.1 },
-      { name: "Outer", radius: 130, angle: 3.4, starOffset: 4.0 },
+      { name: "Inner", radius: 65, angle: 0.3, starOffset: 0.5, targetBearing: -Math.PI / 2, aligned: false },
+      { name: "Middle", radius: 98, angle: 1.8, starOffset: 2.1, targetBearing: -Math.PI / 4, aligned: false },
+      { name: "Outer", radius: 130, angle: 3.4, starOffset: 4.0, targetBearing: Math.PI / 6, aligned: false },
     ],
   };
+
+  function normalizeAngleDiff(a, b) {
+    let diff = (a - b) % (Math.PI * 2);
+    if (diff > Math.PI) diff -= Math.PI * 2;
+    if (diff < -Math.PI) diff += Math.PI * 2;
+    return diff;
+  }
 
   function setLevel(lvl) {
     if (!LEVELS[lvl]) return;
@@ -247,6 +257,19 @@
       astrolabe.rings[astrolabe.selectedRing].angle += ringRotSpeed * dt;
     }
 
+    // Star-bearing alignment detection
+    let alignedCount = 0;
+    for (const ring of astrolabe.rings) {
+      const bearing = ring.angle + ring.starOffset;
+      const diff = Math.abs(normalizeAngleDiff(bearing, ring.targetBearing));
+      ring.aligned = diff <= ALIGN_TOLERANCE;
+      if (ring.aligned) alignedCount += 1;
+    }
+    astrolabe.allAligned = alignedCount === astrolabe.rings.length;
+    if (astrolabe.allAligned) {
+      statusEl.textContent = "All Stars Aligned! (3/3)";
+    }
+
     let moveDir = 0;
     if (keys.has("ArrowLeft") || keys.has("KeyA")) moveDir -= 1;
     if (keys.has("ArrowRight") || keys.has("KeyD")) moveDir += 1;
@@ -346,15 +369,28 @@
       }
     }
 
-    // Independent celestial altitude rings with star markings
+    // Independent celestial altitude rings with star markings & alignment indicators
     astrolabe.rings.forEach((ring, idx) => {
       const isSelected = idx === astrolabe.selectedRing;
+
+      // Target star reticle at targetBearing (fixed in world space)
+      const tx = cx + Math.cos(ring.targetBearing) * ring.radius;
+      const ty = cy + Math.sin(ring.targetBearing) * ring.radius;
+      ctx.save();
+      ctx.strokeStyle = ring.aligned ? "#4ade80" : "#f87171";
+      ctx.lineWidth = ring.aligned ? 2.5 : 1.5;
+      ctx.setLineDash(ring.aligned ? [] : [3, 3]);
+      ctx.beginPath();
+      ctx.arc(tx, ty, 9, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+
       ctx.save();
       ctx.translate(cx, cy);
       ctx.rotate(ring.angle);
 
-      ctx.strokeStyle = cfg.celestial;
-      ctx.globalAlpha = isSelected ? 0.85 : 0.4;
+      ctx.strokeStyle = ring.aligned ? "#4ade80" : cfg.celestial;
+      ctx.globalAlpha = isSelected || ring.aligned ? 0.88 : 0.4;
       ctx.lineWidth = isSelected ? 2.5 : 1.5;
       ctx.beginPath();
       ctx.arc(0, 0, ring.radius, 0, Math.PI * 2);
@@ -374,7 +410,7 @@
       const sx = Math.cos(ring.starOffset) * ring.radius;
       const sy = Math.sin(ring.starOffset) * ring.radius;
       ctx.globalAlpha = 1;
-      ctx.fillStyle = isSelected ? "#fef08a" : cfg.celestial;
+      ctx.fillStyle = ring.aligned ? "#4ade80" : isSelected ? "#fef08a" : cfg.celestial;
       ctx.beginPath();
       for (let i = 0; i < 8; i++) {
         const r = i % 2 === 0 ? 6.5 : 2.8;
@@ -389,6 +425,22 @@
 
       ctx.restore();
     });
+
+    // Alignment beam when all 3 stars are aligned
+    if (astrolabe.allAligned) {
+      ctx.save();
+      ctx.strokeStyle = "rgba(74, 222, 128, 0.7)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      astrolabe.rings.forEach((ring, i) => {
+        const bx = cx + Math.cos(ring.targetBearing) * ring.radius;
+        const by = cy + Math.sin(ring.targetBearing) * ring.radius;
+        if (i === 0) ctx.moveTo(bx, by);
+        else ctx.lineTo(bx, by);
+      });
+      ctx.stroke();
+      ctx.restore();
+    }
   }
 
   function drawObservatoryBackground() {
