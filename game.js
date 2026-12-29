@@ -70,10 +70,11 @@
       furnaces: [{ x: 480, y: 455, r: 95 }],
     },
     2: {
-      name: "Twilight Gallery",
+      name: "Advanced Winding Kiln",
       ringCount: 3,
       nodeCount: 3,
-      alignTolerance: 0.14,
+      alignTolerance: 0.12,
+      targetBearings: [-Math.PI * 0.75, Math.PI * 0.35, -Math.PI * 0.15],
       skyTop: "#171c3a",
       skyBottom: "#5b2a35",
       terracotta: "#7a3526",
@@ -85,10 +86,10 @@
       celestial: "#e0f2fe",
       stars: true,
       platforms: [
-        { x: 150, y: 210, w: 160, h: 14 },
-        { x: 400, y: 270, w: 160, h: 14 },
-        { x: 650, y: 210, w: 160, h: 14 },
-        { x: 240, y: 365, w: 480, h: 16 },
+        { x: 160, y: 385, w: 120, h: 12 },
+        { x: 420, y: 335, w: 115, h: 12 },
+        { x: 670, y: 280, w: 120, h: 12 },
+        { x: 220, y: 225, w: 115, h: 12 },
       ],
       furnaces: [
         { x: 230, y: 455, r: 80 },
@@ -251,6 +252,12 @@
       btn.disabled = btnLvl > unlockedLevel;
     });
     hudLevelEl.textContent = `Lvl ${lvl}: ${LEVELS[lvl].name}`;
+    const bearings = LEVELS[lvl].targetBearings;
+    if (bearings) {
+      astrolabe.rings.forEach((r, i) => {
+        if (bearings[i] !== undefined) r.targetBearing = bearings[i];
+      });
+    }
     timeLeft = 120;
     health = 100;
     triangulationAwarded = false;
