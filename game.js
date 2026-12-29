@@ -43,7 +43,10 @@
 
   const LEVELS = {
     1: {
-      name: "Sunlit Kiln",
+      name: "Beginner's Kiln",
+      ringCount: 2,
+      nodeCount: 2,
+      alignTolerance: 0.22,
       skyTop: "#3b1d12",
       skyBottom: "#7c3219",
       terracotta: "#8f3f24",
@@ -63,6 +66,9 @@
     },
     2: {
       name: "Twilight Gallery",
+      ringCount: 3,
+      nodeCount: 3,
+      alignTolerance: 0.14,
       skyTop: "#171c3a",
       skyBottom: "#5b2a35",
       terracotta: "#7a3526",
@@ -86,6 +92,9 @@
     },
     3: {
       name: "Star-Kiln Dome",
+      ringCount: 3,
+      nodeCount: 3,
+      alignTolerance: 0.12,
       skyTop: "#070b1e",
       skyBottom: "#1e1b4b",
       terracotta: "#612922",
@@ -136,8 +145,20 @@
     { id: 2, x: 760, y: 448, vx: 0, vy: 0, radius: 11, color: "#a78bfa", symbol: "★", carried: false, nodeId: null, onGround: true },
   ];
 
+  function getActiveRings() {
+    return astrolabe.rings.slice(0, LEVELS[currentLevel].ringCount);
+  }
+
+  function getActiveNodes() {
+    return astrolabeNodes.slice(0, LEVELS[currentLevel].nodeCount);
+  }
+
+  function getActiveTokens() {
+    return ceramicTokens.slice(0, LEVELS[currentLevel].nodeCount);
+  }
+
   function getCarriedToken() {
-    return ceramicTokens.find((t) => t.carried) || null;
+    return getActiveTokens().find((t) => t.carried) || null;
   }
 
   function handleTokenAction() {
@@ -147,7 +168,7 @@
 
     if (carried) {
       // Check if near an empty astrolabe node
-      const nearNode = astrolabeNodes.find(
+      const nearNode = getActiveNodes().find(
         (n) => n.tokenId === null && Math.hypot(px - n.x, py - n.y) < 46
       );
       carried.carried = false;
@@ -172,7 +193,7 @@
     // Pick up nearest loose or placed token
     let nearest = null;
     let bestDist = 48;
-    for (const t of ceramicTokens) {
+    for (const t of getActiveTokens()) {
       const d = Math.hypot(px - t.x, py - t.y);
       if (d < bestDist) {
         bestDist = d;
@@ -345,23 +366,26 @@
     }
 
     // Star-bearing alignment detection
+    const activeRings = getActiveRings();
+    const activeNodes = getActiveNodes();
+    const tol = LEVELS[currentLevel].alignTolerance || ALIGN_TOLERANCE;
     let alignedCount = 0;
-    for (const ring of astrolabe.rings) {
+    for (const ring of activeRings) {
       const bearing = ring.angle + ring.starOffset;
       const diff = Math.abs(normalizeAngleDiff(bearing, ring.targetBearing));
-      ring.aligned = diff <= ALIGN_TOLERANCE;
+      ring.aligned = diff <= tol;
       if (ring.aligned) alignedCount += 1;
     }
-    astrolabe.allAligned = alignedCount === astrolabe.rings.length;
+    astrolabe.allAligned = alignedCount === activeRings.length;
 
     // Node activation & star triangulation
     triangulationCount = 0;
-    for (const node of astrolabeNodes) {
-      const ring = astrolabe.rings[node.id];
+    for (const node of activeNodes) {
+      const ring = activeRings[node.id];
       node.active = node.tokenId !== null && Boolean(ring && ring.aligned);
       if (node.active) triangulationCount += 1;
     }
-    triangulationComplete = triangulationCount === astrolabeNodes.length;
+    triangulationComplete = triangulationCount === activeNodes.length;
 
     if (triangulationComplete) {
       if (!triangulationAwarded) {
@@ -386,15 +410,16 @@
     const deg = (rad) => `${Math.round((((rad * 180) / Math.PI) % 360 + 360) % 360)}°`;
     hudRingsEl.textContent = `Rings: I ${deg(astrolabe.rings[0].angle)} | M ${deg(astrolabe.rings[1].angle)} | O ${deg(astrolabe.rings[2].angle)}`;
 
-    const placedCount = astrolabeNodes.filter((n) => n.tokenId !== null).length;
+    const placedCount = activeNodes.filter((n) => n.tokenId !== null).length;
+    const totalCount = activeNodes.length;
     const carried = getCarriedToken();
     hudTokensEl.textContent = carried
-      ? `Carrying ${carried.symbol} (${placedCount}/3 Placed)`
-      : `Tokens: ${placedCount}/3 Placed`;
+      ? `Carrying ${carried.symbol} (${placedCount}/${totalCount} Placed)`
+      : `Tokens: ${placedCount}/${totalCount} Placed`;
 
     hudObjectiveEl.textContent = triangulationComplete
       ? "Objective Complete! Switch level (1-3)"
-      : `Objective: Align rings (${alignedCount}/3) & place tokens (${placedCount}/3)`;
+      : `Objective: Align rings (${alignedCount}/${totalCount}) & place tokens (${placedCount}/${totalCount})`;
 
     let moveDir = 0;
     if (keys.has("ArrowLeft") || keys.has("KeyA")) moveDir -= 1;
@@ -556,7 +581,7 @@
     }
 
     // Independent celestial altitude rings with star markings & alignment indicators
-    astrolabe.rings.forEach((ring, idx) => {
+    getActiveRings().forEach((ring, idx) => {
       const isSelected = idx === astrolabe.selectedRing;
 
       // Target star reticle at targetBearing (fixed in world space)
@@ -743,7 +768,7 @@
 
   function drawTokensAndNodes() {
     // Astrolabe node pedestals
-    for (const node of astrolabeNodes) {
+    for (const node of getActiveNodes()) {
       ctx.save();
       ctx.fillStyle = node.tokenId !== null ? "#4ade80" : "#fbbf24";
       ctx.globalAlpha = 0.85;
@@ -759,7 +784,7 @@
     }
 
     // Ceramic tokens
-    for (const token of ceramicTokens) {
+    for (const token of getActiveTokens()) {
       const tx = token.carried ? player.x + player.facing * 16 : token.x;
       const ty = token.carried ? player.y + 12 : token.y;
 
@@ -821,6 +846,7 @@
     }
 
     // On-canvas triangulation progress indicator
+    const activeNodes = getActiveNodes();
     ctx.save();
     ctx.fillStyle = "rgba(15, 23, 42, 0.75)";
     ctx.strokeStyle = triangulationComplete ? "#4ade80" : "rgba(245, 158, 11, 0.45)";
@@ -834,9 +860,9 @@
     ctx.fillStyle = triangulationComplete ? "#4ade80" : "#fef3c7";
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
-    ctx.fillText(`Triangulation: ${triangulationCount}/3`, LOGICAL_WIDTH / 2 - 98, 30);
+    ctx.fillText(`Triangulation: ${triangulationCount}/${activeNodes.length}`, LOGICAL_WIDTH / 2 - 98, 30);
 
-    astrolabeNodes.forEach((n, i) => {
+    activeNodes.forEach((n, i) => {
       ctx.beginPath();
       ctx.arc(LOGICAL_WIDTH / 2 + 45 + i * 20, 30, 5, 0, Math.PI * 2);
       ctx.fillStyle = n.active ? "#4ade80" : n.tokenId !== null ? "#fbbf24" : "#475569";
