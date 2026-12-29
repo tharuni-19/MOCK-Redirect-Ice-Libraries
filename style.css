@@ -58,6 +58,33 @@ body {
   color: var(--text-muted);
 }
 
+.level-switcher {
+  display: flex;
+  gap: 0.4rem;
+}
+
+.lvl-btn {
+  background: rgba(245, 158, 11, 0.1);
+  color: var(--text-muted);
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  padding: 0.25rem 0.6rem;
+  font-size: clamp(0.7rem, 1vw, 0.8rem);
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.lvl-btn:hover {
+  color: var(--kiln-bright);
+  border-color: var(--kiln-accent);
+}
+
+.lvl-btn.active {
+  background: rgba(245, 158, 11, 0.25);
+  color: var(--kiln-bright);
+  border-color: var(--kiln-accent);
+}
+
 .canvas-stage {
   min-height: 0;
   min-width: 0;
