@@ -110,6 +110,70 @@
   let frameCount = 0;
   let elapsed = 0;
 
+  const astrolabeNodes = [
+    { id: 0, x: 260, y: 240, label: "Sol", tokenId: null },
+    { id: 1, x: 480, y: 345, label: "Luna", tokenId: null },
+    { id: 2, x: 690, y: 240, label: "Stella", tokenId: null },
+  ];
+
+  const ceramicTokens = [
+    { id: 0, x: 200, y: 448, color: "#f59e0b", symbol: "☀", carried: false, nodeId: null },
+    { id: 1, x: 480, y: 448, color: "#38bdf8", symbol: "☽", carried: false, nodeId: null },
+    { id: 2, x: 760, y: 448, color: "#a78bfa", symbol: "★", carried: false, nodeId: null },
+  ];
+
+  function getCarriedToken() {
+    return ceramicTokens.find((t) => t.carried) || null;
+  }
+
+  function handleTokenAction() {
+    const carried = getCarriedToken();
+    const px = player.x;
+    const py = player.y + player.height / 2;
+
+    if (carried) {
+      // Check if near an empty astrolabe node
+      const nearNode = astrolabeNodes.find(
+        (n) => n.tokenId === null && Math.hypot(px - n.x, py - n.y) < 46
+      );
+      carried.carried = false;
+      if (nearNode) {
+        carried.x = nearNode.x;
+        carried.y = nearNode.y - 12;
+        carried.nodeId = nearNode.id;
+        nearNode.tokenId = carried.id;
+        statusEl.textContent = `Placed on ${nearNode.label} Node`;
+      } else {
+        carried.x = player.x;
+        carried.y = player.y + player.height - 12;
+        carried.nodeId = null;
+        statusEl.textContent = "Token Dropped";
+      }
+      return;
+    }
+
+    // Pick up nearest loose or placed token
+    let nearest = null;
+    let bestDist = 48;
+    for (const t of ceramicTokens) {
+      const d = Math.hypot(px - t.x, py - t.y);
+      if (d < bestDist) {
+        bestDist = d;
+        nearest = t;
+      }
+    }
+
+    if (nearest) {
+      if (nearest.nodeId !== null) {
+        const prevNode = astrolabeNodes.find((n) => n.id === nearest.nodeId);
+        if (prevNode) prevNode.tokenId = null;
+        nearest.nodeId = null;
+      }
+      nearest.carried = true;
+      statusEl.textContent = `Carrying ${nearest.symbol} Token`;
+    }
+  }
+
   const ALIGN_TOLERANCE = 0.14;
 
   const astrolabe = {
@@ -189,6 +253,8 @@
       e.preventDefault();
       astrolabe.selectedRing = (astrolabe.selectedRing + 1) % astrolabe.rings.length;
       statusEl.textContent = `${astrolabe.rings[astrolabe.selectedRing].name} Ring`;
+    } else if (e.code === "KeyF") {
+      handleTokenAction();
     } else if (e.code === "KeyR") {
       resetPlayer();
     } else if (e.key === "1" || e.key === "2" || e.key === "3") {
@@ -555,11 +621,52 @@
     ctx.restore();
   }
 
+  function drawTokensAndNodes() {
+    // Astrolabe node pedestals
+    for (const node of astrolabeNodes) {
+      ctx.save();
+      ctx.fillStyle = node.tokenId !== null ? "#4ade80" : "#fbbf24";
+      ctx.globalAlpha = 0.85;
+      ctx.beginPath();
+      ctx.roundRect(node.x - 16, node.y - 6, 32, 6, 3);
+      ctx.fill();
+
+      ctx.font = "10px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#fef3c7";
+      ctx.fillText(node.label, node.x, node.y + 12);
+      ctx.restore();
+    }
+
+    // Ceramic tokens
+    for (const token of ceramicTokens) {
+      const tx = token.carried ? player.x + player.facing * 16 : token.x;
+      const ty = token.carried ? player.y + 12 : token.y;
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(tx, ty, 11, 0, Math.PI * 2);
+      ctx.fillStyle = token.color;
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = "#fef3c7";
+      ctx.stroke();
+
+      ctx.fillStyle = "#0f172a";
+      ctx.font = "bold 12px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(token.symbol, tx, ty + 0.5);
+      ctx.restore();
+    }
+  }
+
   function render() {
     ctx.save();
     ctx.scale(dpr, dpr);
 
     drawObservatoryBackground();
+    drawTokensAndNodes();
     drawCeramicAstronomer();
 
     ctx.restore();
