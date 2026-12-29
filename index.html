@@ -32,12 +32,33 @@
     </div>
     <div class="canvas-stage" id="canvasStage">
       <canvas id="gameCanvas" aria-label="Pottery Kiln Chamber Canvas"></canvas>
+      <div id="menu-overlay" class="victory-overlay" role="dialog" aria-modal="true">
+        <div class="victory-card">
+          <h2>Ceramic Astrolabe</h2>
+          <p class="victory-stat">Align celestial rings &amp; place ceramic tokens on astrolabe nodes.</p>
+          <button id="start-game-btn" class="next-btn">Start Game</button>
+        </div>
+      </div>
       <div id="victory-overlay" class="victory-overlay hidden" role="dialog" aria-modal="true">
         <div class="victory-card">
           <h2 id="victory-title">Level 1 Complete!</h2>
           <p class="victory-stat">Completion Time: <strong id="victory-time">00:00</strong></p>
           <p class="victory-stat">Score: <strong id="victory-score">0</strong></p>
-          <button id="next-level-btn" class="next-btn">Next Level →</button>
+          <div class="overlay-actions">
+            <button id="next-level-btn" class="next-btn">Next Level →</button>
+            <button id="victory-menu-btn" class="secondary-btn">Main Menu</button>
+          </div>
+        </div>
+      </div>
+      <div id="gameover-overlay" class="victory-overlay hidden" role="dialog" aria-modal="true">
+        <div class="victory-card">
+          <h2 class="gameover-title">Game Over</h2>
+          <p id="gameover-reason" class="victory-stat">Time expired!</p>
+          <p class="victory-stat">Score: <strong id="gameover-score">0</strong></p>
+          <div class="overlay-actions">
+            <button id="retry-btn" class="next-btn">Retry Level</button>
+            <button id="gameover-menu-btn" class="secondary-btn">Main Menu</button>
+          </div>
         </div>
       </div>
     </div>

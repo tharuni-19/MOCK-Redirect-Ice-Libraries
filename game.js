@@ -21,6 +21,14 @@
   const victoryTimeEl = document.getElementById("victory-time");
   const victoryScoreEl = document.getElementById("victory-score");
   const nextLevelBtn = document.getElementById("next-level-btn");
+  const menuOverlay = document.getElementById("menu-overlay");
+  const startGameBtn = document.getElementById("start-game-btn");
+  const victoryMenuBtn = document.getElementById("victory-menu-btn");
+  const gameoverOverlay = document.getElementById("gameover-overlay");
+  const gameoverReasonEl = document.getElementById("gameover-reason");
+  const gameoverScoreEl = document.getElementById("gameover-score");
+  const retryBtn = document.getElementById("retry-btn");
+  const gameoverMenuBtn = document.getElementById("gameover-menu-btn");
   const levelButtons = Array.from(document.querySelectorAll(".lvl-btn"));
 
   const keys = new Set();
@@ -133,6 +141,7 @@
 
   let currentLevel = 1;
   let unlockedLevel = 1;
+  let gameState = "menu"; // "menu" | "playing" | "victory" | "gameover"
   let dpr = Math.min(window.devicePixelRatio || 1, 2);
   let lastTime = performance.now();
   let fpsTimer = 0;
@@ -283,9 +292,25 @@
     return diff;
   }
 
+  function showMenu() {
+    gameState = "menu";
+    menuOverlay.classList.remove("hidden");
+    victoryOverlay.classList.add("hidden");
+    gameoverOverlay.classList.add("hidden");
+  }
+
+  function triggerGameOver(reason) {
+    gameState = "gameover";
+    gameoverReasonEl.textContent = reason;
+    gameoverScoreEl.textContent = String(score);
+    gameoverOverlay.classList.remove("hidden");
+    statusEl.textContent = "Game Over";
+  }
+
   function setLevel(lvl) {
     if (!LEVELS[lvl] || lvl > unlockedLevel) return;
     currentLevel = lvl;
+    gameState = "playing";
     levelButtons.forEach((btn) => {
       const btnLvl = Number(btn.dataset.level);
       btn.classList.toggle("active", btnLvl === lvl);
@@ -302,10 +327,30 @@
     health = 100;
     triangulationAwarded = false;
     triangulationComplete = false;
+    astrolabeNodes.forEach((n) => {
+      n.tokenId = null;
+      n.active = false;
+    });
+    ceramicTokens.forEach((t, idx) => {
+      t.carried = false;
+      t.nodeId = null;
+      t.x = 200 + idx * 140;
+      t.y = chamber.bottom - t.radius;
+      t.vx = 0;
+      t.vy = 0;
+      t.onGround = true;
+    });
+    menuOverlay.classList.add("hidden");
     victoryOverlay.classList.add("hidden");
+    gameoverOverlay.classList.add("hidden");
     resetPlayer();
     statusEl.textContent = LEVELS[lvl].name;
   }
+
+  startGameBtn.addEventListener("click", () => setLevel(currentLevel));
+  retryBtn.addEventListener("click", () => setLevel(currentLevel));
+  victoryMenuBtn.addEventListener("click", showMenu);
+  gameoverMenuBtn.addEventListener("click", showMenu);
 
   nextLevelBtn.addEventListener("click", () => {
     if (currentLevel < 3) {
@@ -422,6 +467,7 @@
 
   function update(dt) {
     elapsed += dt;
+    if (gameState !== "playing") return;
     player.animTime += dt;
 
     // Independent ring rotation via Q / E (with interconnected coupling on Level 3)
@@ -460,6 +506,7 @@
 
     if (triangulationComplete) {
       if (!triangulationAwarded) {
+        gameState = "victory";
         score += 500 + Math.floor(timeLeft) * 5;
         triangulationAwarded = true;
         if (currentLevel < 3 && unlockedLevel < currentLevel + 1) {
@@ -468,7 +515,8 @@
             btn.disabled = Number(btn.dataset.level) > unlockedLevel;
           });
         }
-        const used = Math.max(0, 120 - timeLeft);
+        const totalTime = LEVELS[currentLevel].countdown || 120;
+        const used = Math.max(0, totalTime - timeLeft);
         const uMins = String(Math.floor(used / 60)).padStart(2, "0");
         const uSecs = String(Math.floor(used % 60)).padStart(2, "0");
         victoryTitleEl.textContent = `Level ${currentLevel} Complete!`;
@@ -480,8 +528,12 @@
       statusEl.textContent = "Triangulation Complete!";
     } else {
       timeLeft = Math.max(0, timeLeft - dt);
+      if (timeLeft <= 0) {
+        triggerGameOver("Countdown expired!");
+        return;
+      }
       if (astrolabe.allAligned) {
-        statusEl.textContent = `Stars Aligned! Nodes: ${triangulationCount}/3`;
+        statusEl.textContent = `Stars Aligned! Nodes: ${triangulationCount}/${activeNodes.length}`;
       }
     }
 
@@ -587,9 +639,8 @@
         health = Math.max(0, health - 28 * dt);
         statusEl.textContent = "Thermal Burn!";
         if (health <= 0) {
-          health = 100;
-          resetPlayer();
-          statusEl.textContent = "Overheated! Reset";
+          triggerGameOver("Overheated on thermal crack!");
+          return;
         }
       }
     }

@@ -190,3 +190,32 @@ body {
 .next-btn:hover {
   filter: brightness(1.1);
 }
+
+.overlay-actions {
+  display: flex;
+  gap: 0.6rem;
+  justify-content: center;
+  margin-top: 0.9rem;
+}
+
+.overlay-actions .next-btn {
+  margin-top: 0;
+}
+
+.secondary-btn {
+  padding: 0.55rem 1rem;
+  background: transparent;
+  color: var(--kiln-bright);
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 0.9rem;
+}
+
+.secondary-btn:hover {
+  border-color: var(--kiln-accent);
+}
+
+.victory-card h2.gameover-title {
+  color: #f87171;
+}
