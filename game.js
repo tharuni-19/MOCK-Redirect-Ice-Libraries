@@ -111,10 +111,13 @@
   let elapsed = 0;
 
   const astrolabeNodes = [
-    { id: 0, x: 260, y: 240, label: "Sol", tokenId: null },
-    { id: 1, x: 480, y: 345, label: "Luna", tokenId: null },
-    { id: 2, x: 690, y: 240, label: "Stella", tokenId: null },
+    { id: 0, x: 260, y: 240, label: "Sol", tokenId: null, active: false },
+    { id: 1, x: 480, y: 345, label: "Luna", tokenId: null, active: false },
+    { id: 2, x: 690, y: 240, label: "Stella", tokenId: null, active: false },
   ];
+
+  let triangulationCount = 0;
+  let triangulationComplete = false;
 
   const ceramicTokens = [
     { id: 0, x: 200, y: 448, color: "#f59e0b", symbol: "☀", carried: false, nodeId: null },
@@ -332,8 +335,20 @@
       if (ring.aligned) alignedCount += 1;
     }
     astrolabe.allAligned = alignedCount === astrolabe.rings.length;
-    if (astrolabe.allAligned) {
-      statusEl.textContent = "All Stars Aligned! (3/3)";
+
+    // Node activation & star triangulation
+    triangulationCount = 0;
+    for (const node of astrolabeNodes) {
+      const ring = astrolabe.rings[node.id];
+      node.active = node.tokenId !== null && Boolean(ring && ring.aligned);
+      if (node.active) triangulationCount += 1;
+    }
+    triangulationComplete = triangulationCount === astrolabeNodes.length;
+
+    if (triangulationComplete) {
+      statusEl.textContent = "Triangulation Complete! (3/3)";
+    } else if (astrolabe.allAligned) {
+      statusEl.textContent = `Stars Aligned! Nodes: ${triangulationCount}/3`;
     }
 
     let moveDir = 0;
@@ -661,11 +676,76 @@
     }
   }
 
+  function drawTriangulation() {
+    const cx = astrolabe.cx;
+    const cy = astrolabe.cy;
+
+    // Rays from activated nodes to their aligned ring stars
+    for (const node of astrolabeNodes) {
+      if (!node.active) continue;
+      const ring = astrolabe.rings[node.id];
+      const sx = cx + Math.cos(ring.targetBearing) * ring.radius;
+      const sy = cy + Math.sin(ring.targetBearing) * ring.radius;
+
+      ctx.save();
+      ctx.strokeStyle = "rgba(74, 222, 128, 0.75)";
+      ctx.lineWidth = 2;
+      ctx.setLineDash([5, 4]);
+      ctx.beginPath();
+      ctx.moveTo(node.x, node.y - 12);
+      ctx.lineTo(sx, sy);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Complete triangulation triangle connecting all 3 nodes
+    if (triangulationComplete) {
+      ctx.save();
+      ctx.strokeStyle = "#4ade80";
+      ctx.fillStyle = "rgba(74, 222, 128, 0.12)";
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      astrolabeNodes.forEach((n, i) => {
+        if (i === 0) ctx.moveTo(n.x, n.y - 12);
+        else ctx.lineTo(n.x, n.y - 12);
+      });
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // On-canvas triangulation progress indicator
+    ctx.save();
+    ctx.fillStyle = "rgba(15, 23, 42, 0.75)";
+    ctx.strokeStyle = triangulationComplete ? "#4ade80" : "rgba(245, 158, 11, 0.45)";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(LOGICAL_WIDTH / 2 - 115, 16, 230, 28, 14);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.font = "12px system-ui, sans-serif";
+    ctx.fillStyle = triangulationComplete ? "#4ade80" : "#fef3c7";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillText(`Triangulation: ${triangulationCount}/3`, LOGICAL_WIDTH / 2 - 98, 30);
+
+    astrolabeNodes.forEach((n, i) => {
+      ctx.beginPath();
+      ctx.arc(LOGICAL_WIDTH / 2 + 45 + i * 20, 30, 5, 0, Math.PI * 2);
+      ctx.fillStyle = n.active ? "#4ade80" : n.tokenId !== null ? "#fbbf24" : "#475569";
+      ctx.fill();
+    });
+    ctx.restore();
+  }
+
   function render() {
     ctx.save();
     ctx.scale(dpr, dpr);
 
     drawObservatoryBackground();
+    drawTriangulation();
     drawTokensAndNodes();
     drawCeramicAstronomer();
 
