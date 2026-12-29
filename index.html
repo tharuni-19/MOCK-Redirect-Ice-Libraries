@@ -9,17 +9,27 @@
 <body>
   <main class="game-shell">
     <header class="hud">
-      <h1>Ancient Pottery Observatory</h1>
-      <div class="level-switcher" role="group" aria-label="Level Selection">
-        <button class="lvl-btn active" data-level="1">1: Sunlit Kiln</button>
-        <button class="lvl-btn" data-level="2">2: Twilight Gallery</button>
-        <button class="lvl-btn" data-level="3">3: Star-Kiln Dome</button>
+      <div class="hud-left">
+        <h1 id="hud-level">Lvl 1: Sunlit Kiln</h1>
+        <div class="level-switcher" role="group" aria-label="Level Selection">
+          <button class="lvl-btn active" data-level="1">1</button>
+          <button class="lvl-btn" data-level="2">2</button>
+          <button class="lvl-btn" data-level="3">3</button>
+        </div>
       </div>
       <div class="hud-stats">
+        <span id="hud-health">HP: 100</span>
+        <span id="hud-timer">Time: 02:00</span>
+        <span id="hud-score">Score: 0</span>
         <span id="fps-counter">FPS: --</span>
-        <span id="status-text">Ready</span>
       </div>
     </header>
+    <div class="hud-telemetry">
+      <span id="hud-rings">Rings: I 0° | M 0° | O 0°</span>
+      <span id="hud-tokens">Tokens: 0/3 Placed</span>
+      <span id="hud-objective">Objective: Align rings &amp; place tokens</span>
+      <span id="status-text">Ready</span>
+    </div>
     <div class="canvas-stage" id="canvasStage">
       <canvas id="gameCanvas" aria-label="Pottery Kiln Chamber Canvas"></canvas>
     </div>

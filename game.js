@@ -9,6 +9,13 @@
   const ctx = canvas.getContext("2d");
   const fpsEl = document.getElementById("fps-counter");
   const statusEl = document.getElementById("status-text");
+  const hudLevelEl = document.getElementById("hud-level");
+  const hudHealthEl = document.getElementById("hud-health");
+  const hudTimerEl = document.getElementById("hud-timer");
+  const hudScoreEl = document.getElementById("hud-score");
+  const hudRingsEl = document.getElementById("hud-rings");
+  const hudTokensEl = document.getElementById("hud-tokens");
+  const hudObjectiveEl = document.getElementById("hud-objective");
   const levelButtons = Array.from(document.querySelectorAll(".lvl-btn"));
 
   const keys = new Set();
@@ -118,6 +125,10 @@
 
   let triangulationCount = 0;
   let triangulationComplete = false;
+  let health = 100;
+  let timeLeft = 120;
+  let score = 0;
+  let triangulationAwarded = false;
 
   const ceramicTokens = [
     { id: 0, x: 200, y: 448, vx: 0, vy: 0, radius: 11, color: "#f59e0b", symbol: "☀", carried: false, nodeId: null, onGround: true },
@@ -210,6 +221,10 @@
     levelButtons.forEach((btn) => {
       btn.classList.toggle("active", Number(btn.dataset.level) === lvl);
     });
+    hudLevelEl.textContent = `Lvl ${lvl}: ${LEVELS[lvl].name}`;
+    timeLeft = 120;
+    health = 100;
+    triangulationAwarded = false;
     resetPlayer();
     statusEl.textContent = LEVELS[lvl].name;
   }
@@ -349,10 +364,37 @@
     triangulationComplete = triangulationCount === astrolabeNodes.length;
 
     if (triangulationComplete) {
+      if (!triangulationAwarded) {
+        score += 500 + Math.floor(timeLeft) * 5;
+        triangulationAwarded = true;
+      }
       statusEl.textContent = "Triangulation Complete! (3/3)";
-    } else if (astrolabe.allAligned) {
-      statusEl.textContent = `Stars Aligned! Nodes: ${triangulationCount}/3`;
+    } else {
+      timeLeft = Math.max(0, timeLeft - dt);
+      if (astrolabe.allAligned) {
+        statusEl.textContent = `Stars Aligned! Nodes: ${triangulationCount}/3`;
+      }
     }
+
+    // Update HUD telemetry
+    const mins = String(Math.floor(timeLeft / 60)).padStart(2, "0");
+    const secs = String(Math.floor(timeLeft % 60)).padStart(2, "0");
+    hudHealthEl.textContent = `HP: ${Math.ceil(health)}`;
+    hudTimerEl.textContent = timeLeft > 0 ? `Time: ${mins}:${secs}` : "Time Up!";
+    hudScoreEl.textContent = `Score: ${score}`;
+
+    const deg = (rad) => `${Math.round((((rad * 180) / Math.PI) % 360 + 360) % 360)}°`;
+    hudRingsEl.textContent = `Rings: I ${deg(astrolabe.rings[0].angle)} | M ${deg(astrolabe.rings[1].angle)} | O ${deg(astrolabe.rings[2].angle)}`;
+
+    const placedCount = astrolabeNodes.filter((n) => n.tokenId !== null).length;
+    const carried = getCarriedToken();
+    hudTokensEl.textContent = carried
+      ? `Carrying ${carried.symbol} (${placedCount}/3 Placed)`
+      : `Tokens: ${placedCount}/3 Placed`;
+
+    hudObjectiveEl.textContent = triangulationComplete
+      ? "Objective Complete! Switch level (1-3)"
+      : `Objective: Align rings (${alignedCount}/3) & place tokens (${placedCount}/3)`;
 
     let moveDir = 0;
     if (keys.has("ArrowLeft") || keys.has("KeyA")) moveDir -= 1;
